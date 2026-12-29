@@ -14,13 +14,13 @@ button:disabled{background:#555;color:#bbb}p{max-width:34em;line-height:1.5}canv
 <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
 <script>
 const T=THREE,V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),go=document.getElementById('go'),msg=document.getElementById('msg');
-let save={coins:50,owned:['Fists'],xp:0,day:''};
+let save={coins:50,owned:['Fists'],xp:0,day:'',eye:1.15};
 try{save=Object.assign(save,JSON.parse(localStorage.rvg||'{}'))}catch(e){}
 const persist=()=>{try{localStorage.rvg=JSON.stringify(save)}catch(e){}};
 
 const renderer=new T.WebGLRenderer({antialias:true});renderer.xr.enabled=true;renderer.setSize(innerWidth,innerHeight);document.body.appendChild(renderer.domElement);
 const scene=new T.Scene();scene.background=new T.Color(0x14204a);scene.fog=new T.Fog(0x14204a,15,55);
-const camera=new T.PerspectiveCamera(70,1,.05,100),rig=new T.Group();rig.add(camera);scene.add(rig);
+const camera=new T.PerspectiveCamera(70,1,.05,100),rig=new T.Group(),off=new T.Group();let real=0;off.add(camera);rig.add(off);scene.add(rig);
 scene.add(new T.HemisphereLight(0xbfd8ff,0x26402a,.9));const sun=new T.DirectionalLight(0xffe2b0,.8);sun.position.set(5,10,3);scene.add(sun);
 const mat=(c,glow)=>glow?new T.MeshBasicMaterial({color:c}):new T.MeshLambertMaterial({color:c});
 function box(p,x,y,z,w,h,d,c,glow){const m=new T.Mesh(new T.BoxGeometry(w,h,d),mat(c,glow));m.position.set(x,y,z);p.add(m);return m}
@@ -71,7 +71,7 @@ function startWave(){wave++;sound(220,.6,'sawtooth',null,3);for(let i=0;i<Math.m
 function damage(b,d){b.hp-=d;b.hurt=.3;const p=b.g.position.clone().setY(1.1);burst(p,0xffaa33);sound(160,.15,'sawtooth',p);if(b.hp<=0){burst(p,0xff4422,35);sound(70,.5,'sawtooth',p,.3);scene.remove(b.g);bots.splice(bots.indexOf(b),1);save.xp+=10;earn(10);if(!bots.length){earn(25);save.xp+=25;persist();sound(523,.8,'triangle',null,2)}}}
 
 const hud=label('',.22);hud.position.set(0,.09,.02);hud.rotation.x=-Math.PI/3;
-const hands=[0,1].map(i=>{const c=renderer.xr.getController(i),g=renderer.xr.getControllerGrip(i);rig.add(c,g);
+const hands=[0,1].map(i=>{const c=renderer.xr.getController(i),g=renderer.xr.getControllerGrip(i);off.add(c,g);
  box(g,0,0,.02,.11,.09,.13,0x3b2a22);box(g,0,0,-.06,.11,.07,.05,0x55403a);
  const h={c,g,pad:null,side:'',anchor:null,n:V(),held:null,w:0,cool:0,last:V(),p:V(),trig:false,grip:false};
  c.addEventListener('connected',e=>{h.pad=e.data.gamepad;h.side=e.data.handedness;if(h.side==='left')g.add(hud)});
@@ -81,7 +81,7 @@ const buzz=(h,a=.5)=>{try{h.pad.hapticActuators[0].pulse(a,40)}catch(e){}};
 function contact(p,r){for(const b of solids){const d=[p.x-(b.min.x-r),b.max.x+r-p.x,p.y-(b.min.y-r),b.max.y+r-p.y,p.z-(b.min.z-r),b.max.z+r-p.z];if(d.some(v=>v<=0))continue;
  const k=d.indexOf(Math.min(...d)),a=k>>1,s=k%2?1:-1,n=V().setComponent(a,s);return{n,point:p.clone().addScaledVector(n,d[k])}}}
 const vel=V();let turned=false;
-const toWorld=v=>{rig.updateMatrixWorld();return rig.localToWorld(v.clone())};
+const toWorld=v=>{rig.updateMatrixWorld();return off.localToWorld(v.clone())};
 function respawn(){rig.position.set(0,0,0);vel.set(0,0,0);hands.forEach(h=>h.anchor=null)}
 
 function move(dt){const push=V();let n=0;
@@ -93,7 +93,7 @@ function move(dt){const push=V();let n=0;
  if(n){push.divideScalar(n);rig.position.add(push);vel.lerp(push.divideScalar(dt).multiplyScalar(1.15),.35).clampLength(0,7)}
  else{vel.y-=9.8*dt;rig.position.addScaledVector(vel,dt)}
  const head=toWorld(camera.position);
- for(const [drop,r] of [[0,.18],[.5,.2]]){const q=head.clone();q.y-=drop;const hit=contact(q,r);if(hit){const d=hit.point.sub(q);rig.position.add(d);head.add(d);const into=vel.dot(hit.n);if(into<0)vel.addScaledVector(hit.n,-into)}}
+ for(const [drop,r] of [[0,.18],[.3,.15]]){const q=head.clone();q.y-=drop;const hit=contact(q,r);if(hit){const d=hit.point.sub(q);rig.position.add(d);head.add(d);const into=vel.dot(hit.n);if(into<0)vel.addScaledVector(hit.n,-into)}}
  for(const b of solids){const y=rig.position.y,top=b.max.y;if(head.x>b.min.x&&head.x<b.max.x&&head.z>b.min.z&&head.z<b.max.z&&y<top&&y>top-.35&&vel.y<=0){rig.position.y=top;vel.y=0;if(!n){vel.x*=.85;vel.z*=.85}}}
  if(rig.position.y<-5)respawn()}
 
@@ -112,6 +112,11 @@ const info=label('',1.8);info.position.set(0,2.3,-3);scene.add(info);
 let last=0;
 renderer.setAnimationLoop(t=>{const dt=Math.min((t-last)/1000||.016,.033);last=t;
  if(renderer.xr.isPresenting){
+  if(camera.position.y<.3){renderer.render(scene,camera);return}
+  if(!real)real=camera.position.y;
+  const lh=hands.find(h=>h.side==='left'&&h.pad),sy=lh?lh.pad.axes[3]||0:0;if(Math.abs(sy)>.5){save.eye=Math.max(.7,Math.min(1.7,save.eye-sy*dt*.5));persist()}
+  off.position.y=save.eye-real;
+  for(const h of hands)if(h.pad&&!(h.set&&h.g.position.equals(h.set))){h.g.position.sub(camera.position).multiplyScalar(1.2).add(camera.position);h.g.updateMatrix();h.set=h.g.position.clone()}
   const r=hands.find(h=>h.side==='right'&&h.pad),x=r?r.pad.axes[2]||0:0;
   if(Math.abs(x)>.7&&!turned){const head=toWorld(camera.position),a=-Math.sign(x)*Math.PI/6,o=rig.position.clone().sub(head).applyAxisAngle(V(0,1,0),a);rig.position.set(head.x+o.x,rig.position.y,head.z+o.z);rig.rotation.y+=a;hands.forEach(h=>h.anchor=null)}turned=Math.abs(x)>.7;
   weapons(dt);move(dt);
@@ -132,5 +137,5 @@ renderer.setAnimationLoop(t=>{const dt=Math.min((t-last)/1000||.016,.033);last=t
 const fail=why=>{go.textContent='VR not available';msg.textContent=why};
 if(!navigator.xr)fail('Open this page in the Meta Quest Browser on your Quest 3 or 3S.');
 else navigator.xr.isSessionSupported('immersive-vr').then(ok=>{if(!ok)return fail('This page cannot start VR here. Open it in the Quest Browser. If you already are, the page needs to be hosted on its own web address.');go.disabled=false;go.textContent='ENTER VR'}).catch(()=>fail('VR is blocked inside this viewer. Host the file on its own web address.'));
-go.onclick=async()=>{try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume();const s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});s.addEventListener('end',()=>hands.forEach(h=>{h.pad=null;h.anchor=null}));await renderer.xr.setSession(s);respawn()}catch(e){msg.textContent='VR was blocked here ('+e.message+'). Host the file on its own web address.'}};
+go.onclick=async()=>{try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume();const s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});s.addEventListener('end',()=>hands.forEach(h=>{h.pad=null;h.anchor=null}));real=0;await renderer.xr.setSession(s);respawn()}catch(e){msg.textContent='VR was blocked here ('+e.message+'). Host the file on its own web address.'}};
 </script></body></html>
